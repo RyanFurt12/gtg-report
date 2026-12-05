@@ -1,0 +1,423 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Validação GTG · {{CLIENTE_NOME}}</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&display=swap" rel="stylesheet">
+<style>
+  /* Monks (fixo, ver reports/brand/monks/brand.md) */
+  :root {
+    --ink: #191715;
+    --graphite: #2d2d2d;
+    --stone: #68655f;
+    --paper: #eae8e4;
+    --line: #d6d3cd;
+    --white: #ffffff;
+    --pass: #0f7b4b;
+    --fail: #b81c21;
+    --fail-bg: #f7dfe0;
+    --skip: #c9c7c2;
+    --pending: #e3a920;
+    --pending-bg: #fbefd2;
+    --sans: "Helvetica Now", "Helvetica Neue", Helvetica, Arial, sans-serif;
+    --display: "Archivo", "Helvetica Now Extended", "Helvetica Neue", Arial, sans-serif;
+
+  /* Cliente (trocar a cada relatório, ver reports/brand/clients/<cliente>/brand.md) */
+    --client: {{CLIENTE_COR_PRIMARIA}};
+    --client-on: {{CLIENTE_COR_SOBRE_PRIMARIA}};
+  }
+
+  @page { size: A4 landscape; margin: 0; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body { font: 9.5pt/1.45 var(--sans); color: var(--graphite); background: var(--paper); }
+  @media screen {
+    body { background: #c9c7c2; padding: 24px 0; }
+    .page { margin: 0 auto 24px; box-shadow: 0 8px 40px rgba(0,0,0,.18); }
+  }
+
+  .page { width: 297mm; height: 210mm; overflow: hidden; background: var(--paper); padding: 11mm 12mm 12mm;
+    display: flex; flex-direction: column; break-after: page; position: relative; }
+  .page:last-child { break-after: auto; }
+  /* Autor (opcional, campo "autor" do content.json): canto inferior direito, dentro da margem */
+  .author { position: absolute; right: 12mm; bottom: 4.2mm; font-size: 7pt; color: var(--stone); letter-spacing: .01em; }
+  .author:empty { display: none; }
+
+  /* Topo: lockup Monks × cliente + pílulas */
+  .top { display: flex; justify-content: space-between; align-items: center; }
+  .lockup { display: flex; align-items: center; gap: 3.5mm; }
+  .lockup .monks { width: 27mm; color: var(--ink); }
+  .lockup .x { font-size: 12pt; color: var(--stone); }
+  .lockup .client-logo { height: 7mm; width: auto; }
+  .pills { display: flex; gap: 2mm; }
+  .pill { border: 1.2px solid var(--ink); border-radius: 99px; padding: 1.2mm 3.6mm; font-size: 8pt; font-weight: 500; color: var(--ink); }
+  .pill.solid { background: var(--ink); color: var(--paper); }
+
+  .body { flex: 1; display: grid; grid-template-columns: 90mm 1fr; gap: 7mm; margin-top: 8mm; min-height: 0; }
+
+  /* Painel do cliente */
+  .panel { background: var(--client); color: var(--client-on); border-radius: 6mm; padding: 9mm 8mm 8mm; display: flex; flex-direction: column; }
+  .panel .client-logo { height: 8mm; width: auto; align-self: flex-start; }
+  .panel .label { margin-top: auto; font-size: 8pt; font-weight: 500; opacity: .8; }
+  .big { font-family: var(--display); font-stretch: 125%; font-weight: 800; font-size: 60pt; line-height: .95; letter-spacing: -.01em; margin-top: 2mm; }
+  .panel .sub { font-size: 9.5pt; opacity: .9; margin-top: 1.5mm; }
+  .bar { display: flex; height: 2.4mm; border-radius: 2mm; overflow: hidden; margin-top: 5mm; background: rgba(255,255,255,.25); }
+  .bar i { display: block; }
+  .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 4mm 5mm; margin-top: 7mm; padding-top: 5mm; border-top: 1px solid rgba(255,255,255,.35); }
+  .stats b { display: block; font-family: var(--display); font-stretch: 125%; font-weight: 700; font-size: 19pt; line-height: 1.05; }
+  .stats span { font-size: 8pt; opacity: .85; }
+  .stats .fail span::before, .stats .pending span::before { content: ""; display: inline-block; width: 2.2mm; height: 2.2mm; border-radius: 50%; background: var(--fail);
+    box-shadow: 0 0 0 1px rgba(255,255,255,.7); margin-right: 1.4mm; vertical-align: 0; }
+  .stats .pending span::before { background: var(--pending); }
+
+  /* Coluna de conteúdo */
+  .content { display: flex; flex-direction: column; min-width: 0; }
+  .head { display: grid; grid-template-columns: 22mm 1fr; gap: 4mm; }
+  .head .tag { font-size: 8.5pt; font-weight: 500; color: var(--ink); padding-top: 1.6mm; }
+  h1, h2 { font-family: var(--display); font-stretch: 112%; font-weight: 600; color: var(--ink); letter-spacing: -.01em; }
+  h1 { font-size: 18.5pt; line-height: 1.2; }
+  .summary { margin-top: 3mm; font-size: 10pt; max-width: 165mm; }
+
+  /* Círculo desenhado à mão (assinatura Monks) em volta de uma palavra: <mark> no veredito */
+  /* Traço fino de caneta, laço aberto com as pontas se cruzando, atrás do texto e afastado das letras */
+  mark { background: none; color: inherit; position: relative; z-index: 0; white-space: nowrap; padding: 0 .32em; margin: 0 -.12em; }
+  h1:has(mark) { line-height: 1.5; }
+  mark::after { content: ""; position: absolute; z-index: -1; left: -3%; right: -4%; top: -40%; bottom: -46%; pointer-events: none;
+    transform: rotate(-2deg);
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 300 100' preserveAspectRatio='none'%3E%3Cpath d='M226 9C170-1 60 3 22 27-5 46 14 84 106 93c86 8 178-6 190-40 8-25-40-44-120-47C122 4 76 11 44 26' fill='none' stroke='%23191715' stroke-width='.8' stroke-linecap='round' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E") center / 100% 100% no-repeat; }
+
+  .card { background: var(--white); border-radius: 5mm; padding: 5mm 6mm 4mm; margin-top: 6mm; flex: 1; display: flex; flex-direction: column; }
+  /* Matriz: o card acompanha o tamanho da tabela (poucos endpoints não deixam um card vazio) */
+  .card.fit { flex: 0 1 auto; }
+  .card.fit .legend { margin-top: 0; }
+
+  /* Visão geral por endpoint */
+  table { width: 100%; border-collapse: collapse; }
+  th { text-align: left; font-weight: 500; font-size: 7.5pt; color: var(--stone); border-bottom: 1.2px solid var(--ink); padding: 0 2mm 1.8mm; white-space: nowrap; }
+  td { border-bottom: 1px solid #ecebe8; padding: 1.25mm 2mm; vertical-align: middle; font-size: 9pt; }
+  tbody tr:last-child td { border-bottom: 0; }
+  th.c, td.c { text-align: center; width: 19mm; }
+  tr.first td { border-top: 1px solid var(--line); }
+  tbody tr:first-child td { border-top: 0; }
+  .host { font-weight: 600; color: var(--ink); white-space: nowrap; }
+  .path { color: var(--stone); }
+  .dot { display: inline-block; width: 3.4mm; height: 3.4mm; border-radius: 50%; vertical-align: middle; }
+  .dot.passed { background: var(--pass); } .dot.failed { background: var(--fail); } .dot.skipped { background: var(--skip); } .dot.pending { background: var(--pending); }
+  td.c.failed { background: var(--fail-bg); }
+  td.c.pending { background: var(--pending-bg); }
+  .kind { margin: 4mm 0 1mm; font-size: 8pt; font-weight: 600; color: var(--ink); }
+  .kind:first-child { margin-top: 0; }
+  .legend { margin-top: auto; padding-top: 3mm; display: flex; gap: 5mm; font-size: 8pt; color: var(--stone); }
+  .legend .dot { width: 2.6mm; height: 2.6mm; margin-right: 1.2mm; }
+
+  /* Bloco "O que isso garante" (página 1, só com poucos endpoints) */
+  .impact { margin-top: 7mm; }
+  .impact:empty { display: none; }
+  .impact h3 { font-family: var(--display); font-stretch: 112%; font-weight: 600; font-size: 12pt; color: var(--ink); }
+  .impact .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(30mm, 1fr)); gap: 3.5mm; margin-top: 3.5mm; }
+  .area { background: var(--white); border-radius: 4mm; padding: 4.5mm 4.5mm 4mm; }
+  .area.risk { background: var(--fail-bg); }
+  .area.pending { background: var(--pending-bg); }
+  .area h4 { display: flex; align-items: center; gap: 1.8mm; font-size: 9.5pt; font-weight: 600; color: var(--ink); }
+  .area h4 .dot { width: 2.8mm; height: 2.8mm; flex: none; }
+  .area p { margin-top: 1.8mm; font-size: 8.8pt; line-height: 1.4; }
+  .area .scope { display: block; margin-top: 1.6mm; font-size: 7.8pt; font-weight: 600; color: var(--fail); }
+
+  /* Página 2: próximos passos no painel */
+  .panel h2 { color: var(--client-on); font-size: 17pt; line-height: 1.15; margin-top: 8mm; }
+  .improve { list-style: none; margin-top: 6mm; }
+  .improve li { display: grid; grid-template-columns: 7mm 1fr; gap: 3mm; padding: 3.4mm 0; border-top: 1px solid rgba(255,255,255,.35); }
+  .arrow { width: 7mm; height: 7mm; border-radius: 50%; background: var(--ink); display: grid; place-items: center; }
+  .arrow svg { width: 3.6mm; height: 3.6mm; }
+  .improve li > div > b { display: block; font-weight: 600; font-size: 9.5pt; }
+  .improve span { display: block; margin-top: .8mm; font-size: 8.5pt; opacity: .92; }
+
+  /* Página 2: metodologia */
+  .check { display: grid; grid-template-columns: 34mm 1fr 1fr; gap: 6mm; padding: 3.4mm 0; border-bottom: 1px solid #ecebe8; }
+  .check:last-child { border-bottom: 0; }
+  .check.headrow { padding-top: 0; border-bottom: 1.2px solid var(--ink); font-size: 7.5pt; font-weight: 500; color: var(--stone); }
+  .check h3 { font-size: 9.5pt; font-weight: 600; color: var(--ink); }
+  .check h3 small { display: block; font-weight: 400; font-size: 7.5pt; color: var(--stone); }
+  .check p { font-size: 9pt; }
+  /* Metodologia longa (GTG + sGTM): versão compacta, aplicada pelo JS só se o card não couber */
+  .card.compact { padding-top: 4mm; padding-bottom: 3mm; }
+  .card.compact .check { padding: 1.9mm 0; gap: 5mm; }
+  .card.compact .check p { font-size: 8.3pt; line-height: 1.35; }
+  .card.compact .check h3 { font-size: 9pt; }
+  .card.compact .check h3 small { display: inline; margin-left: 1.2mm; }
+  /* Segundo nível (GTG + sGTM com muitos checks): só se o compacto ainda não couber */
+  .card.compact.tight { padding-top: 3.2mm; padding-bottom: 2.4mm; }
+  .card.compact.tight .check { padding: 1.1mm 0; gap: 4mm; }
+  .card.compact.tight .check p { font-size: 8pt; line-height: 1.28; }
+  .card.compact.tight .check h3 { font-size: 8.6pt; }
+  /* Matriz com muitos endpoints: linhas mais baixas, aplicado pelo JS só se não couber */
+  .card.fit.wrap .host { white-space: normal; overflow-wrap: anywhere; }
+  .card.fit.compact td { padding-top: .7mm; padding-bottom: .7mm; font-size: 8.5pt; }
+  .card.fit.compact .dot { width: 3mm; height: 3mm; }
+  .card.fit.compact.tight { padding-top: 3.5mm; padding-bottom: 3mm; }
+  .card.fit.compact.tight td { padding-top: .25mm; padding-bottom: .25mm; font-size: 8pt; line-height: 1.3; }
+  .card.fit.compact.tight .dot { width: 2.6mm; height: 2.6mm; }
+  .card.fit.compact.tight .kind { margin-top: 2.5mm; }
+  .note { margin-top: auto; padding-top: 3mm; font-size: 8pt; color: var(--stone); }
+</style>
+</head>
+<body>
+
+<!-- PÁGINA 1 · RESULTADO -->
+<section class="page">
+  <div class="top">
+    <!-- {{CLIENTE_LOGO}}: logo do cliente legível no fundo claro #eae8e4 -->
+    <div class="lockup">{{MONKS_LOGO_SVG}}<span class="x">×</span>{{CLIENTE_LOGO}}</div>
+    <div class="pills"><span class="pill">Google Tag Gateway</span><span class="pill solid" id="date"></span></div>
+  </div>
+  <div class="body">
+    <aside class="panel">
+      <!-- {{CLIENTE_LOGO_SOBRE_COR}}: logo do cliente legível sobre --client -->
+      {{CLIENTE_LOGO_SOBRE_COR}}
+      <div class="label">Relatório de validação · {{CLIENTE_NOME}}</div>
+      <div class="big" id="rate"></div>
+      <div class="sub" id="rate-label"></div>
+      <div class="bar" id="bar"></div>
+      <div class="stats" id="stats"></div>
+    </aside>
+    <div class="content">
+      <div class="head">
+        <span class="tag">Resultado</span>
+        <div>
+          <!-- {{VEREDITO}}: frase curta de conclusão; envolver UMA palavra-chave em <mark> para o círculo à mão -->
+          <h1>{{VEREDITO}}</h1>
+          <!-- {{RESUMO}}: 2 a 3 frases, escopo e onde estão as falhas -->
+          <p class="summary">{{RESUMO}}</p>
+        </div>
+      </div>
+      <div class="card fit">
+        <div id="matrix"></div>
+        <div class="legend">
+          <span><i class="dot passed"></i>Aprovado</span>
+          <span id="legend-fail"><i class="dot failed"></i>Falhou</span>
+          <span id="legend-pending"><i class="dot pending"></i>Pendente</span>
+          <span id="legend-skip"><i class="dot skipped"></i>Não se aplica</span>
+        </div>
+      </div>
+      <!-- Preenchido pelo JS só quando sobra espaço (poucos endpoints) -->
+      <div class="impact" id="impact"></div>
+    </div>
+  </div>
+  <!-- {{AUTOR}}: "Feito por <autor>" do content.json; vazio = não aparece -->
+  <div class="author">{{AUTOR}}</div>
+</section>
+
+<!-- PÁGINA 2 · PRÓXIMOS PASSOS + METODOLOGIA -->
+<section class="page">
+  <div class="top">
+    <div class="lockup">{{MONKS_LOGO_SVG}}<span class="x">×</span>{{CLIENTE_LOGO}}</div>
+    <div class="pills"><span class="pill">Google Tag Gateway</span><span class="pill solid" id="date2"></span></div>
+  </div>
+  <div class="body">
+    <aside class="panel">
+      {{CLIENTE_LOGO_SOBRE_COR}}
+      <h2>Próximos passos</h2>
+      <!-- {{MELHORIAS}}: gerado pelo fill.mjs a partir de content.json -->
+      <ol class="improve">{{MELHORIAS}}</ol>
+    </aside>
+    <div class="content">
+      <div class="head">
+        <span class="tag">Metodologia</span>
+        <div>
+          <h1>O que verificamos e o que significa</h1>
+          <p class="summary">Cada endpoint do gateway passa pelos mesmos checks. Um check só é considerado falho depois de três tentativas sem sucesso, para descartar instabilidade momentânea.</p>
+        </div>
+      </div>
+      <div class="card" id="checks"></div>
+    </div>
+  </div>
+  <div class="author">{{AUTOR}}</div>
+</section>
+
+<!-- {{RESULTS_JSON}}: conteúdo de results.json (saída de reports/scripts/summarize.mjs) -->
+<script type="application/json" id="data">{{RESULTS_JSON}}</script>
+<!-- {{EXTRA_JSON}}: campo opcional "extra" do content.json (validação complementar, ex.: ajuste no site); null = bloco automático -->
+<script type="application/json" id="extra">{{EXTRA_JSON}}</script>
+
+<script>
+  const data = JSON.parse(document.getElementById('data').textContent);
+  const extra = JSON.parse(document.getElementById('extra').textContent);
+
+  // nome curto, o que olhamos, o que significa se falhar
+  const CHECKS = {
+    GTG: [
+      ['health', 'Disponibilidade', 'O gateway responde no domínio do site.', 'Nenhuma tag passa pelo gateway naquele caminho.'],
+      ['geo', 'Geolocalização', 'A localização do visitante (país, região e cidade) é repassada ao Google.', 'Os dados de localização no GA4 podem ficar incompletos ou imprecisos.'],
+      ['script', 'Tag', 'A tag do Google é carregada pelo domínio próprio do site.', 'A tag deixa de ser carregada pelo domínio próprio do site.'],
+      ['ga4-get', 'GA4 GET', 'Eventos do GA4 enviados por GET chegam ao Google pelo gateway.', 'Perda de eventos e sessões no GA4.'],
+      ['ga4-post', 'GA4 POST', 'Eventos do GA4 enviados por POST chegam ao Google pelo gateway.', 'Perda de eventos, em especial os de maior volume de dados.'],
+      ['cache', 'Cache', 'Nem a CDN nem o navegador guardam cópias além do tempo que o Google define.', 'Tag desatualizada após publicar o container e eventos perdidos.'],
+    ],
+    sGTM: [
+      ['health', 'Disponibilidade', 'O container server side responde no domínio do site.', 'Nenhum dado chega ao sGTM.'],
+      ['robots (prefixo removido)', 'Roteamento', 'O caminho configurado chega corretamente ao container.', 'As requisições não alcançam o sGTM.'],
+      ['roteamento (prefixo mantido)', 'Roteamento', 'O container recebe o caminho com o prefixo, reconhece o prefixo e processa o evento.', 'As requisições chegam, mas o sGTM não as processa.'],
+      ['ga4-get', 'GA4 GET', 'O sGTM recebe e processa eventos do GA4 enviados por GET.', 'Perda de eventos no server side.'],
+      ['ga4-post', 'GA4 POST', 'O sGTM recebe e processa eventos do GA4 enviados por POST.', 'Perda de eventos no server side.'],
+      ['gtm.js servido pelo sGTM', 'gtm.js', 'O container web é carregado a partir do sGTM.', 'O container volta a depender do domínio do Google.'],
+      ['cache', 'Cache', 'O caminho do sGTM não guarda cópias das respostas na CDN.', 'Eventos recebem uma resposta guardada e não chegam ao servidor.'],
+    ],
+  };
+  const meta = (kind, name) => CHECKS[kind]?.find((c) => c[0] === name);
+
+  // Bloco de impacto: checks agrupados por área (GET e POST juntos) com o que garante quando passa
+  const AREAS = {
+    GTG: [
+      ['Disponibilidade', ['health'], 'O gateway está no ar e atende o tráfego do site.'],
+      ['Geolocalização', ['geo'], 'O GA4 recebe país, região e cidade do visitante.'],
+      ['Tag', ['script'], 'A tag do Google carrega pelo domínio do próprio site, como primeira parte.'],
+      ['Eventos GA4', ['ga4-get', 'ga4-post'], 'Os eventos chegam ao Google pelo domínio próprio, sem perda no caminho.'],
+      ['Cache', ['cache'], 'Tag e eventos vão direto ao Google, sem cópia guardada no caminho.'],
+    ],
+    sGTM: [
+      ['Disponibilidade', ['health'], 'O container server side está no ar e atende o tráfego.'],
+      ['Roteamento', ['robots (prefixo removido)', 'roteamento (prefixo mantido)'], 'O caminho configurado chega corretamente ao container.'],
+      ['Eventos GA4', ['ga4-get', 'ga4-post'], 'O sGTM recebe e processa os eventos do GA4.'],
+      ['gtm.js', ['gtm.js servido pelo sGTM'], 'O container web carrega a partir do sGTM.'],
+      ['Cache', ['cache'], 'Cada evento chega ao servidor, sem resposta guardada no caminho.'],
+    ],
+  };
+  const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+
+  const t = data.totals;
+  const pending = t.pending ?? 0;
+  const ran = t.checks - t.skipped - pending;
+  const hosts = new Set(data.groups.map((g) => new URL(g.base).host));
+  const dateStr = new Date(data.runAt).toLocaleDateString('pt-BR', { day: '2-digit', month: 'short', year: 'numeric' });
+
+  document.getElementById('rate').textContent = `${ran ? Math.round((t.passed / ran) * 100) : 0}%`;
+  document.getElementById('rate-label').textContent = `dos checks aprovados (${t.passed} de ${ran})`;
+  document.getElementById('bar').innerHTML =
+    `<i style="width:${(t.passed / t.checks) * 100}%;background:var(--client-on)"></i><i style="width:${(t.failed / t.checks) * 100}%;background:var(--fail)"></i><i style="width:${(pending / t.checks) * 100}%;background:var(--pending)"></i>`;
+  document.getElementById('stats').innerHTML = [
+    ['', data.groups.length, data.groups.length === 1 ? 'endpoint' : 'endpoints'],
+    ['', hosts.size, hosts.size === 1 ? 'domínio' : 'domínios'],
+    ['', t.checks, t.checks === 1 ? 'check' : 'checks'],
+    // Com pendentes e sem falhas, a 4ª célula mostra os pendentes; com os dois, aparecem os dois
+    ...(!pending || t.failed ? [[t.failed ? 'fail' : '', t.failed, t.failed === 1 ? 'falha' : 'falhas']] : []),
+    ...(pending ? [['pending', pending, pending === 1 ? 'pendente' : 'pendentes']] : []),
+  ].map(([c, n, l]) => `<div class="${c}"><b>${n}</b><span>${l}</span></div>`).join('');
+  document.getElementById('date').textContent = dateStr;
+  document.getElementById('date2').textContent = dateStr;
+  if (!data.groups.some((g) => g.checks.some((c) => c.status === 'skipped'))) document.getElementById('legend-skip').remove();
+  if (!t.failed) document.getElementById('legend-fail').remove();
+  if (!pending) document.getElementById('legend-pending').remove();
+
+  const kinds = [...new Set(data.groups.map((g) => g.kind))];
+  document.getElementById('matrix').innerHTML = kinds.map((kind) => {
+    const gs = data.groups.filter((g) => g.kind === kind);
+    const cols = [...new Set(gs.flatMap((g) => g.checks.map((c) => c.name)))];
+    let prev = null;
+    const rows = gs.map((g) => {
+      const u = new URL(g.base);
+      const first = u.host !== prev; prev = u.host;
+      return `<tr class="${first ? 'first' : ''}">
+        <td>${first ? `<span class="host">${esc(u.host)}</span>` : ''}</td>
+        <td><span class="path">${esc(u.pathname)}</span></td>
+        ${cols.map((col) => {
+          const st = g.checks.find((x) => x.name === col)?.status ?? 'skipped';
+          return `<td class="c ${st}"><span class="dot ${st}"></span></td>`;
+        }).join('')}</tr>`;
+    }).join('');
+    return `${kinds.length > 1 ? `<div class="kind">${kind}</div>` : ''}<table>
+      <thead><tr><th>Domínio</th><th>Caminho</th>${cols.map((c) => `<th class="c">${esc(meta(kind, c)?.[1] ?? c)}</th>`).join('')}</tr></thead>
+      <tbody>${rows}</tbody></table>`;
+  }).join('');
+
+  // Matriz com muitos endpoints: compacta em dois níveis antes do bloco de impacto medir o espaço (one page, nunca quebra)
+  {
+    const card = document.querySelector('.card.fit');
+    const page = card.closest('.page');
+    const fits = () => card.getBoundingClientRect().bottom <= page.getBoundingClientRect().bottom - parseFloat(getComputedStyle(page).paddingBottom) + 1;
+    const fit = () => {
+      card.classList.remove('compact', 'tight', 'wrap');
+      // Domínio longo demais para a largura: quebra o nome em vez de estourar a tabela
+      if (card.scrollWidth > card.clientWidth + 1) card.classList.add('wrap');
+      if (!fits()) card.classList.add('compact');
+      if (!fits()) card.classList.add('tight');
+      if (!fits()) console.warn('Matriz não coube na página 1 nem compactada: dividir o relatório por domínio');
+    };
+    fit(); document.fonts.ready.then(fit);
+  }
+
+  {
+    const cards = kinds.flatMap((kind) => {
+      const gs = data.groups.filter((g) => g.kind === kind);
+      return AREAS[kind].map(([area, names, ok]) => {
+        const hit = gs.filter((g) => g.checks.some((c) => names.includes(c.name) && ['passed', 'failed'].includes(c.status)));
+        if (!hit.length) return null;
+        const failed = hit.filter((g) => g.checks.some((c) => names.includes(c.name) && c.status === 'failed'));
+        const label = kinds.length > 1 ? `${area} · ${kind}` : area;
+        if (!failed.length) return { risk: false, html: `<div class="area"><h4><i class="dot passed"></i>${label}</h4><p>${ok}</p></div>` };
+        const failedNames = names.filter((n) => failed.some((g) => g.checks.some((c) => c.name === n && c.status === 'failed')));
+        const risk = meta(kind, failedNames[0])?.[3];
+        return { risk: true, html: `<div class="area risk"><h4><i class="dot failed"></i>${label}</h4><p>${risk}</p>
+          <span class="scope">Afeta ${failed.length} de ${hit.length} ${hit.length === 1 ? 'endpoint' : 'endpoints'}</span></div>` };
+      }).filter(Boolean);
+    });
+    const anyRisk = cards.some((c) => c.risk);
+    const impact = document.getElementById('impact');
+    impact.innerHTML = extra
+      // Validação complementar escrita no content.json: ocupa o lugar do bloco automático
+      ? `<h3>${extra.titulo}</h3><div class="grid">${extra.itens.map((i) =>
+          `<div class="area ${i.status === 'failed' ? 'risk' : i.status}"><h4><i class="dot ${i.status}"></i>${i.titulo}</h4><p>${i.texto}</p></div>`).join('')}</div>`
+      : `<h3>${anyRisk ? 'O que está garantido e o que está em risco' : 'O que isso garante'}</h3>
+      <div class="grid">${[...cards.filter((c) => c.risk), ...cards.filter((c) => !c.risk)].map((c) => c.html).join('')}</div>`;
+    // Só fica se couber na página (medir depois das fontes carregarem)
+    // Só fica se couber acima da margem inferior da página (medir depois das fontes carregarem)
+    const page = impact.closest('.page');
+    const fits = () => impact.getBoundingClientRect().bottom <= page.getBoundingClientRect().bottom - parseFloat(getComputedStyle(page).paddingBottom);
+    const drop = () => { if (extra) console.warn('Bloco "extra" não coube na página 1: encurtar os textos'); impact.innerHTML = ''; };
+    // Título de uma palavra só ("Geolocalização") não quebra linha: com 5 cards numa linha ele passava da borda.
+    // Se algum não cabe, aperta a margem interna dos cards e depois a fonte dos títulos, igual em todos, até caber.
+    const fitTitles = () => {
+      const areas = [...impact.querySelectorAll('.area')];
+      const over = () => areas.some((a) => { const h = a.querySelector('h4'); return h.scrollWidth > h.clientWidth + 0.5; });
+      const set = (pad, pt) => areas.forEach((a) => {
+        a.style.paddingLeft = a.style.paddingRight = pad;
+        a.querySelector('h4').style.fontSize = pt;
+      });
+      set('', '');
+      if (!over()) return;
+      set('3.5mm', '');
+      for (let pt = 9.25; over() && pt >= 7.5; pt -= 0.25) set('3.5mm', `${pt}pt`);
+    };
+    fitTitles();
+    if (!fits()) drop();
+    document.fonts.ready.then(() => { if (!impact.innerHTML) return; fitTitles(); if (!fits()) drop(); });
+  }
+
+  document.getElementById('checks').innerHTML =
+    `<div class="check headrow"><span>Check</span><span>O que olhamos</span><span>Se falhar</span></div>` +
+    kinds.flatMap((kind) => {
+      const used = new Set(data.groups.filter((g) => g.kind === kind).flatMap((g) => g.checks.map((c) => c.name)));
+      return CHECKS[kind].filter((c) => used.has(c[0])).map(([, name, what, fail]) => `
+        <div class="check">
+          <h3>${name}${kinds.length > 1 ? `<small>${kind}</small>` : ''}</h3>
+          <p>${what}</p>
+          <p>${fail}</p>
+        </div>`);
+    }).join('');
+  {
+    const card = document.getElementById('checks');
+    const page = card.closest('.page');
+    const fits = () => card.getBoundingClientRect().bottom <= page.getBoundingClientRect().bottom - parseFloat(getComputedStyle(page).paddingBottom) + 1;
+    const fit = () => {
+      card.classList.remove('compact', 'tight');
+      if (!fits()) card.classList.add('compact');
+      if (!fits()) card.classList.add('tight');
+      if (!fits()) console.warn('Metodologia não coube na página 2 nem compactada');
+    };
+    fit(); document.fonts.ready.then(fit);
+  }
+</script>
+</body>
+</html>

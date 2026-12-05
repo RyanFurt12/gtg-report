@@ -1,0 +1,12 @@
+{
+  "name": "monks-gtg-report",
+  "private": true,
+  "description": "Relatório rápido de validação GTG/sGTM no modelo Monks",
+  "scripts": {
+    "dev": "node dev.mjs",
+    "build": "node build.mjs"
+  },
+  "engines": {
+    "node": ">=20.11"
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "nome": "Moura",
+  "cor": "#254CAF",
+  "logoClaro": "logo.svg",
+  "logoSobreCor": "logo-sobre-cor.svg",
+  "fonte": "www.moura.com.br (logo do header; cor do header, informada pelo usuário em lab(), = #254CAF do logo), extraído em 04/12/2026"
+}
