@@ -80,13 +80,21 @@ public/logos/kabum/
 ## Limites
 
 - Requisição direta, sem navegador. Site com bot protection que barra requisição fora do navegador (ex.: Magalu, 403) dá
-  falha falsa, e o IP de datacenter da Vercel é barrado mais que um de casa. Para esses, a validação precisa rodar num
-  navegador de verdade.
+  falha falsa, e o IP de datacenter da Vercel é barrado mais que um de casa (medido em 04/12/2026: Magalu e Natura dão 403
+  em tudo pela Vercel e passam da máquina local). Um 403/429 continua sendo falha no relatório, mas o check leva o motivo
+  ("o site barrou a requisição"), o `health` barrado não insiste nos outros checks, e o veredito, o resumo e os próximos
+  passos avisam que provavelmente é proteção contra bots e pedem a validação pelo navegador. Os cards do bloco de impacto
+  continuam com o texto padrão de risco: revisar antes de mandar ao cliente.
 - Sem o bloco `extra` (validação complementar) e sem `skip`: só o que os checks medem, mais o status Pendente.
 - Cada check tem teto de 30 s (as 3 tentativas dentro dele). Se o `health` falha por rede
   (DNS, TLS, timeout, conexão recusada), os outros checks do endpoint saem como falha sem tentar: um endpoint fora do ar leva
   30 s. Respostas são lidas até 8 MB.
-- Cabe na página 1 até ~28 endpoints só de GTG (~18 GTG + 4 sGTM). Acima disso a tela avisa: dividir em dois relatórios.
+- Até **22 endpoints** por relatório, ou **18** se houver sGTM: com mais, os botões de adicionar travam (e trocar uma linha
+  para sGTM acima de 18 volta para GTG). Margem sobre o que cabe na página 1 com falhas na matriz, medido em 04/12/2026: o
+  conteúdo pode descer até 1,5 mm acima do "Feito por"; cabem 24 só de GTG (a 1,7 mm dele) e 19 com sGTM (GTG + sGTM
+  viram duas tabelas; com 20, passa ~3 mm). Domínios muito longos (~48 caracteres) ainda podem não caber: aí a tela avisa para dividir em dois relatórios.
+- Domínio que não cabe na coluna quebra só depois do subdomínio (`sacola-app.` / `magazineluiza.com.br`), nunca no meio
+  da palavra.
 - Rodar de novo mantém os textos editados à mão (com aviso); "Refazer textos automáticos" volta ao gerado.
 - Só `https://` de domínio público (a função recusa IP interno, porque faz requisições em nome de quem usa a página). Sem
   protocolo, supõe `https://` (`www.site.com.br/abc123` vale); `http://` escrito é recusado.

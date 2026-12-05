@@ -42,7 +42,7 @@
   .page { width: 297mm; height: 210mm; overflow: hidden; background: var(--paper); padding: 11mm 12mm 12mm;
     display: flex; flex-direction: column; break-after: page; position: relative; }
   .page:last-child { break-after: auto; }
-  /* Autor (opcional, campo "autor" do content.json): canto inferior direito, dentro da margem */
+  /* Autor: canto inferior direito, dentro da margem. O conteúdo pode descer até 1,5 mm acima dele (floorOf) */
   .author { position: absolute; right: 12mm; bottom: 4.2mm; font-size: 7pt; color: var(--stone); letter-spacing: .01em; }
   .author:empty { display: none; }
 
@@ -99,10 +99,12 @@
   th { text-align: left; font-weight: 500; font-size: 7.5pt; color: var(--stone); border-bottom: 1.2px solid var(--ink); padding: 0 2mm 1.8mm; white-space: nowrap; }
   td { border-bottom: 1px solid #ecebe8; padding: 1.25mm 2mm; vertical-align: middle; font-size: 9pt; }
   tbody tr:last-child td { border-bottom: 0; }
-  th.c, td.c { text-align: center; width: 19mm; }
+  /* 13mm é o mínimo: colunas de título longo (Disponibilidade) crescem até o título, o resto da largura fica para o domínio */
+  th.c, td.c { text-align: center; width: 13mm; padding-left: 1.4mm; padding-right: 1.4mm; }
   tr.first td { border-top: 1px solid var(--line); }
   tbody tr:first-child td { border-top: 0; }
   .host { font-weight: 600; color: var(--ink); white-space: nowrap; }
+  .host .lbl { white-space: nowrap; }
   .path { color: var(--stone); }
   .dot { display: inline-block; width: 3.4mm; height: 3.4mm; border-radius: 50%; vertical-align: middle; }
   .dot.passed { background: var(--pass); } .dot.failed { background: var(--fail); } .dot.skipped { background: var(--skip); } .dot.pending { background: var(--pending); }
@@ -154,7 +156,8 @@
   .card.compact.tight .check p { font-size: 8pt; line-height: 1.28; }
   .card.compact.tight .check h3 { font-size: 8.6pt; }
   /* Matriz com muitos endpoints: linhas mais baixas, aplicado pelo JS só se não couber */
-  .card.fit.wrap .host { white-space: normal; overflow-wrap: anywhere; }
+  /* Domínio que não cabe numa linha quebra só depois do subdomínio (hostHtml): sacola-app. / magazineluiza.com.br */
+  .card.fit.wrap .host { white-space: normal; }
   .card.fit.compact td { padding-top: .7mm; padding-bottom: .7mm; font-size: 8.5pt; }
   .card.fit.compact .dot { width: 3mm; height: 3mm; }
   .card.fit.compact.tight { padding-top: 3.5mm; padding-bottom: 3mm; }
@@ -287,6 +290,13 @@
   };
   const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
+  // Até onde o conteúdo pode descer: 1,5 mm acima do "Feito por" (sem autor, a mesma altura)
+  const MM = 96 / 25.4;
+  const floorOf = (page) => {
+    const a = page.querySelector('.author');
+    return a?.offsetHeight ? a.getBoundingClientRect().top - 1.5 * MM : page.getBoundingClientRect().bottom - 9.3 * MM;
+  };
+
   const t = data.totals;
   const pending = t.pending ?? 0;
   const ran = t.checks - t.skipped - pending;
@@ -312,6 +322,13 @@
   if (!pending) document.getElementById('legend-pending').remove();
 
   const kinds = [...new Set(data.groups.map((g) => g.kind))];
+  // Domínio que não cabe numa linha quebra só depois do subdomínio, com o resto inteiro: sacola-app. / magazineluiza.com.br
+  const hostHtml = (h) => {
+    const i = h.indexOf('.');
+    return i > 0 && h.indexOf('.', i + 1) > 0
+      ? `<span class="lbl">${esc(h.slice(0, i + 1))}</span><wbr><span class="lbl">${esc(h.slice(i + 1))}</span>`
+      : `<span class="lbl">${esc(h)}</span>`;
+  };
   document.getElementById('matrix').innerHTML = kinds.map((kind) => {
     const gs = data.groups.filter((g) => g.kind === kind);
     const cols = [...new Set(gs.flatMap((g) => g.checks.map((c) => c.name)))];
@@ -320,7 +337,7 @@
       const u = new URL(g.base);
       const first = u.host !== prev; prev = u.host;
       return `<tr class="${first ? 'first' : ''}">
-        <td>${first ? `<span class="host">${esc(u.host)}</span>` : ''}</td>
+        <td>${first ? `<span class="host">${hostHtml(u.host)}</span>` : ''}</td>
         <td><span class="path">${esc(u.pathname)}</span></td>
         ${cols.map((col) => {
           const st = g.checks.find((x) => x.name === col)?.status ?? 'skipped';
@@ -336,7 +353,7 @@
   {
     const card = document.querySelector('.card.fit');
     const page = card.closest('.page');
-    const fits = () => card.getBoundingClientRect().bottom <= page.getBoundingClientRect().bottom - parseFloat(getComputedStyle(page).paddingBottom) + 1;
+    const fits = () => card.getBoundingClientRect().bottom <= floorOf(page) + 1;
     const fit = () => {
       card.classList.remove('compact', 'tight', 'wrap');
       // Domínio longo demais para a largura: quebra o nome em vez de estourar a tabela
@@ -371,10 +388,9 @@
           `<div class="area ${i.status === 'failed' ? 'risk' : i.status}"><h4><i class="dot ${i.status}"></i>${i.titulo}</h4><p>${i.texto}</p></div>`).join('')}</div>`
       : `<h3>${anyRisk ? 'O que está garantido e o que está em risco' : 'O que isso garante'}</h3>
       <div class="grid">${[...cards.filter((c) => c.risk), ...cards.filter((c) => !c.risk)].map((c) => c.html).join('')}</div>`;
-    // Só fica se couber na página (medir depois das fontes carregarem)
-    // Só fica se couber acima da margem inferior da página (medir depois das fontes carregarem)
+    // Só fica se couber acima do "Feito por" (medir depois das fontes carregarem)
     const page = impact.closest('.page');
-    const fits = () => impact.getBoundingClientRect().bottom <= page.getBoundingClientRect().bottom - parseFloat(getComputedStyle(page).paddingBottom);
+    const fits = () => impact.getBoundingClientRect().bottom <= floorOf(page);
     const drop = () => { if (extra) console.warn('Bloco "extra" não coube na página 1: encurtar os textos'); impact.innerHTML = ''; };
     // Título de uma palavra só ("Geolocalização") não quebra linha: com 5 cards numa linha ele passava da borda.
     // Se algum não cabe, aperta a margem interna dos cards e depois a fonte dos títulos, igual em todos, até caber.
@@ -409,7 +425,7 @@
   {
     const card = document.getElementById('checks');
     const page = card.closest('.page');
-    const fits = () => card.getBoundingClientRect().bottom <= page.getBoundingClientRect().bottom - parseFloat(getComputedStyle(page).paddingBottom) + 1;
+    const fits = () => card.getBoundingClientRect().bottom <= floorOf(page) + 1;
     const fit = () => {
       card.classList.remove('compact', 'tight');
       if (!fits()) card.classList.add('compact');

@@ -135,6 +135,19 @@ $('#preset').addEventListener('change', async () => {
 });
 
 // ---------- Endpoints ----------
+// Teto com margem sobre o que cabe na página 1 (medido em 04/12/2026 com falhas na matriz): só GTG cabem 24, a 1,7 mm do
+// "Feito por"; GTG e sGTM juntos viram duas tabelas e cabem 19 (com 20, passa ~3 mm). Dois a menos em cada, de margem.
+const MAX_EPS = 22, MAX_EPS_SGTM = 18;
+const LIMIT_MSG = `Limite de ${MAX_EPS} endpoints por relatório (${MAX_EPS_SGTM} com sGTM): é o que cabe na página. Para mais, faça dois relatórios.`;
+const epCount = () => document.querySelectorAll('.ep').length;
+const hasSgtm = () => [...document.querySelectorAll('.ep .kind')].some((k) => k.value === 'sGTM');
+function syncEpBtns() {
+  const n = epCount();
+  const max = hasSgtm() ? MAX_EPS_SGTM : MAX_EPS;
+  $('[data-add="GTG"]').disabled = n >= max;
+  $('[data-add="sGTM"]').disabled = n >= MAX_EPS_SGTM;
+  $('#ep-limit').textContent = n >= max || (n >= MAX_EPS_SGTM && !hasSgtm()) ? LIMIT_MSG : '';
+}
 function addEndpoint(kind = 'GTG', base = '') {
   const el = document.createElement('div');
   el.className = 'ep';
@@ -152,11 +165,22 @@ function addEndpoint(kind = 'GTG', base = '') {
          <label><input type="text" class="servesGtmId" placeholder="gtm.js: GTM-XXXX (opcional)"></label>`
       : '') + `<label title="Endpoint ainda não liberado para teste: aparece em amarelo, não como falha"><input type="checkbox" class="pending"> pendente</label>`;
   };
-  el.querySelector('.kind').addEventListener('change', opts);
-  el.querySelector('.x').addEventListener('click', () => el.remove());
+  el.querySelector('.kind').addEventListener('change', (e) => {
+    // Virar sGTM acima do teto de sGTM: volta para GTG
+    if (e.target.value === 'sGTM' && epCount() > MAX_EPS_SGTM) {
+      e.target.value = 'GTG';
+      e.target.dispatchEvent(new Event('change'));
+      $('#ep-limit').textContent = `Com sGTM o limite é ${MAX_EPS_SGTM} endpoints. Remova linhas antes de trocar o tipo.`;
+      return;
+    }
+    opts();
+    syncEpBtns();
+  });
+  el.querySelector('.x').addEventListener('click', () => { el.remove(); syncEpBtns(); });
   opts();
   $('#eps').append(el);
   el.querySelector('.base').focus();
+  syncEpBtns();
 }
 document.querySelectorAll('[data-add]').forEach((b) => b.addEventListener('click', () => addEndpoint(b.dataset.add)));
 addEndpoint();
@@ -188,6 +212,7 @@ $('#run').addEventListener('click', async () => {
   const eps = readEndpoints();
   $('#run-err').textContent = '';
   if (!eps.length) { $('#run-err').textContent = 'Informe ao menos um endpoint.'; return; }
+  if (eps.length > (eps.some((e) => e.kind === 'sGTM') ? MAX_EPS_SGTM : MAX_EPS)) { $('#run-err').textContent = LIMIT_MSG; return; }
   $('#run').disabled = true;
   state.results = null;
   $('#export').hidden = true;
@@ -269,10 +294,15 @@ function autoTexts(res) {
   const hosts = [...new Set(res.groups.map((g) => new URL(g.base).host))];
   const pendingGroups = res.groups.filter((g) => g.checks.every((c) => c.status === 'pending'));
 
+  // Checks barrados pelo site (403/429, quase sempre proteção contra bots): ficam como falha no relatório, mas os textos
+  // explicam o provável motivo em vez de pedir ajuste na CDN
+  const blockedGroups = res.groups.filter((g) => g.checks.some((c) => c.blocked));
+  const blockedCodes = [...new Set(blockedGroups.flatMap((g) => g.checks.filter((c) => c.blocked).map((c) => c.blocked)))].join(' e ');
+
   // Área com falha -> endpoints afetados. Se a disponibilidade falha, o resto do endpoint não conta (é consequência).
   const fails = new Map();
   for (const g of res.groups) {
-    const failed = g.checks.filter((c) => c.status === 'failed');
+    const failed = g.checks.filter((c) => c.status === 'failed' && !c.blocked);
     if (!failed.length) continue;
     const healthDown = failed.some((c) => c.name === 'health');
     for (const c of healthDown ? failed.filter((x) => x.name === 'health') : failed) {
@@ -286,23 +316,31 @@ function autoTexts(res) {
   let veredito;
   if (!ran) veredito = 'Endpoints [pendentes] de liberação para teste.';
   else if (!t.failed) veredito = t.pending ? 'Endpoints liberados [aprovados] em todos os checks.' : 'Todos os checks [aprovados].';
+  else if (!t.passed && blockedGroups.length === res.groups.length && !fails.size) veredito = 'Testes [barrados] pela proteção do site.';
   else if (!t.passed) veredito = 'Nenhum endpoint [responde] ainda como esperado.';
+  else if (!fails.size) veredito = `${t.passed} de ${ran} checks aprovados; o resto foi [barrado] pela proteção do site.`;
   else veredito = `${t.passed} de ${ran} checks aprovados, com [ajustes] a fazer.`;
 
   let resumo = `Testamos ${plural(res.groups.length, 'endpoint', 'endpoints')} em ${plural(hosts.length, 'domínio', 'domínios')}: ${join(hosts)}.`;
   if (ran) resumo += !t.failed ? ` ${ran === 1 ? 'O check executado passou' : `Os ${ran} checks executados passaram`}.`
-    : ` ${t.passed} dos ${ran} checks passaram. As falhas são de ${join([...fails.keys()].map((a) => AREA_NAME[a]), 4)}, em ${join(failedWhere)}.`;
+    : ` ${t.passed} dos ${ran} checks passaram.${fails.size ? ` As falhas são de ${join([...fails.keys()].map((a) => AREA_NAME[a]), 4)}, em ${join(failedWhere)}.` : ''}`;
+  if (blockedGroups.length) resumo += ` Em ${join(blockedGroups.map(where))}, o site recusou as requisições do teste (${blockedCodes}), o que indica uma proteção contra bots: essas falhas podem ser do bloqueio, não do gateway.`;
   if (pendingGroups.length) resumo += ` ${pendingGroups.length === 1 ? '1 endpoint fica pendente' : `${pendingGroups.length} endpoints ficam pendentes`}, aguardando liberação para teste.`;
 
   const order = ['health', 'shealth', 'route', 'geo', 'script', 'ga4', 'sga4', 'scache', 'cache', 'gtmjs'];
   const passos = order.filter((a) => fails.has(a)).map((a) => STEP[a](join([...fails.get(a)], 2)));
+  if (blockedGroups.length) {
+    const o = join(blockedGroups.map(where), 2);
+    passos.unshift(['Validar pelo navegador', `Em **${o}**, o site recusou as requisições do teste, provavelmente por proteção contra bots. Validar pelo navegador confirma se o gateway funciona para quem visita o site.`]);
+  }
   if (pendingGroups.length) {
     const o = join(pendingGroups.map(where), 2);
     passos.push(['Liberar os endpoints pendentes', `Assim que **${o}** ${pendingGroups.length === 1 ? 'estiver liberado' : 'estiverem liberados'}, rodamos os mesmos checks.`]);
   }
-  if (t.failed) passos.splice(3, Infinity, ['Revalidar depois dos ajustes', 'Rodamos os mesmos checks e conferimos que todos os endpoints passam.']);
+  // "Revalidar depois dos ajustes" só com falha de verdade: bloqueio do site não pede ajuste ao cliente
+  if (fails.size) passos.splice(3, Infinity, ['Revalidar depois dos ajustes', 'Rodamos os mesmos checks e conferimos que todos os endpoints passam.']);
   else {
-    if (ran) passos.push(['Apontar o site para o gateway', 'Se o site ainda carrega a tag direto do Google, o próximo passo é trocar o endereço pelo novo caminho. Depois disso, nenhum container deve carregar direto do Google.']);
+    if (t.passed) passos.push(['Apontar o site para o gateway', 'Se o site ainda carrega a tag direto do Google, o próximo passo é trocar o endereço pelo novo caminho. Depois disso, nenhum container deve carregar direto do Google.']);
     passos.push(['Revalidar periodicamente', 'Rodar os mesmos checks depois de mudanças na CDN ou no site confirma que o gateway continua no ar.']);
   }
   return { veredito, resumo, passos: passos.slice(0, 4) };
@@ -375,9 +413,10 @@ $('#frame').addEventListener('load', () => {
   const fit = () => {
     $('#frame').style.height = `${doc.documentElement.scrollHeight}px`;
     scale();
-    // Mesma regra do template: nada passa da margem inferior da página
+    // Mesma regra do template (floorOf): nada desce até o "Feito por"
     const over = [...doc.querySelectorAll('.page')].some((pg) => {
-      const limit = pg.getBoundingClientRect().bottom - parseFloat(getComputedStyle(pg).paddingBottom) + 1;
+      const a = pg.querySelector('.author'), mm = 96 / 25.4;
+      const limit = (a?.offsetHeight ? a.getBoundingClientRect().top - 1.5 * mm : pg.getBoundingClientRect().bottom - 9.3 * mm) + 1;
       return [...pg.querySelectorAll('.card, .panel')].some((c) => c.getBoundingClientRect().bottom > limit || c.scrollWidth > c.clientWidth + 1);
     });
     $('#fit-warn').textContent = over ? 'O relatório não coube nas 2 páginas, nem compactado. Divida os endpoints em dois relatórios (por domínio, por exemplo) ou encurte os textos.' : '';

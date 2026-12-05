@@ -57,6 +57,10 @@ const CACHE_STATUS = ['x-cache', 'x-cache-status', 'x-proxy-cache', 'cdn-cache-s
 // Tempo de cache do navegador que o próprio Google manda no loader (private, max-age=900)
 const GOOGLE_MAX_AGE = 900;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// 403/429 de requisição sem navegador: quase sempre bot protection do site (ex.: Magalu e Natura barram o IP da Vercel),
+// não defeito do gateway. Continua falha, mas com o motivo (o check leva `blocked`, e os textos do relatório avisam).
+const BLOCKED = new Set([403, 429]);
+const blockedMsg = (s) => `o site barrou a requisição (${s}): provavelmente proteção contra bots, que recusa acesso fora do navegador`;
 
 function hitSignals(h) {
   const out = [];
@@ -81,6 +85,7 @@ async function cacheCheck(base, { same, collect, browserTtl }, ms) {
   await sleep(600);
   const a2 = await get(same);
   // Sem resposta válida não há o que avaliar: aprovar aqui pintaria de verde um endpoint que nem funciona
+  if (BLOCKED.has(a2.status)) return { error: blockedMsg(a2.status), detail: null, blocked: a2.status };
   if (![200, 204].includes(a2.status)) return { error: `o caminho respondeu ${a2.status || 'redirect'}, cache não avaliado`, detail: null };
   // 2) Mesmo endpoint com query diferente: resposta idêntica da origem = cache que ignora a query (caso KaBuM)
   const tag = Date.now().toString(36);
@@ -140,12 +145,14 @@ export async function runEndpoint({ kind, base, label, pending, ...opts }) {
   const row = (c, status, extra = {}) => ({ name: c.name, status, durationMs: 0, detail: null, error: null, skipReason: null, ...extra });
   if (pending) return { kind, label, base, checks: checks.map((c) => row(c, 'pending')) };
   const out = [];
-  let offline = null;
+  let offline = null, blockedAll = null;
   for (const c of checks) {
     // Sem conexão no health (DNS, TLS, timeout): os outros checks dariam o mesmo erro, devagar. Marca de uma vez.
     if (offline) { out.push(row(c, 'failed', { error: `não avaliado: ${offline}` })); continue; }
+    // Health barrado (403/429): os outros também seriam. Não insiste no site.
+    if (blockedAll) { out.push(row(c, 'failed', { error: `não avaliado: ${blockedMsg(blockedAll)}`, blocked: blockedAll })); continue; }
     const started = Date.now();
-    let detail = null, error = null, attempts = 0, network = false;
+    let detail = null, error = null, attempts = 0, network = false, blocked = null;
     // Falha só depois de 3 tentativas (a metodologia do relatório diz isso), dentro do teto do check
     while (attempts < ATTEMPTS) {
       const left = CHECK_BUDGET_MS - (Date.now() - started);
@@ -154,21 +161,23 @@ export async function runEndpoint({ kind, base, label, pending, ...opts }) {
       const ms = Math.min(TIMEOUT_MS, left);
       try {
         if (c.run) {
-          ({ error, detail } = await c.run(base, ms));
+          ({ error, detail, blocked = null } = await c.run(base, ms));
         } else {
           const p = await probe(`${base}${c.path}`, c.method, false, ms);
           detail = `${p.status} · ${kb(p.bytes)}`;
           error = c.assert(p);
+          if (error && BLOCKED.has(p.status)) { error = blockedMsg(p.status); blocked = p.status; }
         }
         network = false;
       } catch (e) {
         detail = null;
         ({ msg: error, network } = netError(e));
       }
-      if (!error) break;
+      if (!error || blocked) break; // barrado não melhora tentando de novo
     }
     if (error && network && c.name === 'health') offline = error;
-    out.push(row(c, error ? 'failed' : 'passed', { durationMs: Date.now() - started, detail, error, attempts }));
+    if (blocked && c.name === 'health') blockedAll = blocked;
+    out.push(row(c, error ? 'failed' : 'passed', { durationMs: Date.now() - started, detail, error, attempts, ...(error && blocked && { blocked }) }));
   }
   return { kind, label, base, checks: out };
 }
