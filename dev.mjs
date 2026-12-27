@@ -5,7 +5,7 @@ import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
 import { build, DIST } from './build.mjs';
-import { POST } from './api/check.mjs';
+import { OPTIONS, POST } from './api/check.mjs';
 
 const PORT = Number(process.env.PORT ?? 4870);
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json; charset=utf-8',
@@ -15,10 +15,11 @@ http.createServer(async (req, res) => {
   const path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
   try {
     if (path === '/api/check') {
-      if (req.method !== 'POST') { res.writeHead(405); return res.end(); }
+      const handler = { OPTIONS, POST }[req.method];
+      if (!handler) { res.writeHead(405); return res.end(); }
       let body = '';
       for await (const chunk of req) body += chunk;
-      const r = await POST(new Request(`http://localhost${path}`, { method: 'POST', body }));
+      const r = await handler(new Request(`http://localhost${path}`, { method: req.method, headers: req.headers, body: body || undefined }));
       res.writeHead(r.status, Object.fromEntries(r.headers));
       return res.end(await r.text());
     }

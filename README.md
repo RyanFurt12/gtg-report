@@ -30,6 +30,7 @@ Node 20.11+ (usa `import.meta.dirname`). Nenhuma dependência.
   `vercel.json`.
 - Função na região `gru1` (São Paulo), com `maxDuration` de 300 s: cada endpoint é uma chamada, e no pior caso
   (6 checks no teto de 30 s) leva ~3 min.
+- A API também atende o app do blog, em outro domínio: `ORIGINS`, em `api/check.mjs`, lista quem pode chamar pelo navegador (CORS).
 - Quem tem o link vê a lista de clientes cadastrados e usa o `/api/check`. Para fechar, *Deployment Protection* da Vercel.
 
 ## Como funciona

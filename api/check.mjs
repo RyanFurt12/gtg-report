@@ -14,9 +14,22 @@ async function assertPublic(u) {
   if (addrs.some((a) => PRIVATE.some((re) => re.test(a.address)))) throw new Error('Endereço interno não é permitido');
 }
 
-const json = (status, body) => Response.json(body, { status, headers: { 'cache-control': 'no-store' } });
+// Páginas de fora que podem chamar a API: o app do blog (tblog.ryanfurt.dev/tools/gtg-report/) e o localhost, para desenvolver
+const ORIGINS = [/^https:\/\/tblog\.ryanfurt\.dev$/, /^http:\/\/localhost(:\d+)?$/];
+const cors = (request) => {
+  const origin = request.headers.get('origin') ?? '';
+  return { vary: 'Origin', ...(ORIGINS.some((re) => re.test(origin)) && { 'access-control-allow-origin': origin }) };
+};
+
+// Preflight: o navegador pergunta antes de mandar JSON para outro domínio
+export function OPTIONS(request) {
+  return new Response(null, { status: 204, headers: {
+    ...cors(request), 'access-control-allow-methods': 'POST', 'access-control-allow-headers': 'content-type', 'access-control-max-age': '86400',
+  } });
+}
 
 export async function POST(request) {
+  const json = (status, body) => Response.json(body, { status, headers: { 'cache-control': 'no-store', ...cors(request) } });
   try {
     const raw = await request.text();
     if (raw.length > 20_000) return json(400, { error: 'Requisição grande demais' });
