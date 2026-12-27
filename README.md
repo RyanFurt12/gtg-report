@@ -1,11 +1,9 @@
 # GTG Symple Report
 
-Versão web, sem IA e sem Playwright, do relatório de validação GTG. A pessoa preenche cliente, cor, logo e URLs,
-o servidor roda os checks e a página mostra o relatório no modelo Monks, pronto para exportar em PDF. Roda na Vercel.
+Versão web, sem dependencia de IA e sem Playwright, da geração de relatório de validação de implementação GTG. A pessoa preenche cliente, cor, logo e URLs,
+o servidor roda os checks e a página mostra o relatório no modelo padrão Ryan <> Monks, pronto para exportar em PDF.
 
 ## Estrutura
-
-Projeto independente, com repositório próprio: não lê nada de fora desta pasta.
 
 ```
 vercel.json      # build, pasta publicada, região e limite da função
@@ -59,8 +57,8 @@ sempre manuais). Tudo continua editável, e subir um arquivo por cima troca só 
 o nome. Cada cliente é uma pasta em `public/logos/<cliente>/`:
 
 ```
-public/logos/kabum/
-  cliente.json     {"nome": "KaBuM!", "cor": "#004D8E", "corSobre": "#ffffff",
+public/logos/<cliente>/
+  cliente.json     {"nome": "<cliente>", "cor": "#004D8E", "corSobre": "#ffffff",
                     "logoClaro": "logo.svg", "logoSobreCor": "logo.svg", "fonte": "..."}
   logo.svg
 ```
